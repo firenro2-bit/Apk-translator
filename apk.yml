@@ -15,13 +15,17 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Sắp xếp thư mục
+        run: |
+          mkdir -p www android-extra
+          cp index.html www/index.html
+          cp AllFilesPlugin.java MainActivity.java android-extra/
       - run: npm install
       - run: npx cap add android
-      - name: Thêm plugin quyền truy cập tệp và quyền trong manifest
+      - name: Thêm plugin và quyền
         run: |
           cp android-extra/*.java android/app/src/main/java/io/github/apktranslator/
           sed -i 's#<application#<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />\n    <application#' android/app/src/main/AndroidManifest.xml
-          grep -n "uses-permission" android/app/src/main/AndroidManifest.xml
       - run: npx cap sync android
       - name: Build debug APK
         working-directory: android
