@@ -1,36 +1,27 @@
-name: Build APK
+name: Deploy GitHub Pages
 on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
 jobs:
-  apk:
+  deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - run: mkdir -p www && cp index.html www/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
         with:
-          node-version: 20
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - name: Sắp xếp thư mục
-        run: |
-          mkdir -p www android-extra
-          cp index.html www/index.html
-          cp AllFilesPlugin.java MainActivity.java android-extra/
-      - run: npm install
-      - run: npx cap add android
-      - name: Thêm plugin và quyền
-        run: |
-          cp android-extra/*.java android/app/src/main/java/io/github/apktranslator/
-          sed -i 's#<application#<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />\n    <application#' android/app/src/main/AndroidManifest.xml
-      - run: npx cap sync android
-      - name: Build debug APK
-        working-directory: android
-        run: ./gradlew assembleDebug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: APK-Game-Translator-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: www
+      - id: deployment
+        uses: actions/deploy-pages@v4
