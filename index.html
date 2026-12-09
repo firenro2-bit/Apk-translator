@@ -44,7 +44,7 @@ a.off{color:var(--ac);cursor:pointer;font:12px ui-monospace,monospace}.sev-Cao{c
  <div class="row"><select id="atp"><option value="g">Google Cloud Translation (API key)</option><option value="c">Claude API (API key)</option></select><input id="atk" type="password" placeholder="API key (chỉ gửi tới nhà cung cấp)"><input id="atm" value="claude-sonnet-5-5" size="18" title="Model, chỉ dùng cho Claude">
  <select id="atsc"><option value="un">Tất cả câu chưa dịch</option><option value="sel">Các dòng đã chọn</option></select><button id="atgo" class="pri">Dịch</button><button id="atstop">Tạm dừng</button></div><div id="atmsg" class="mu">Placeholder, thẻ, \n được giữ nguyên; câu mất placeholder bị loại. Tiến độ tự lưu; DeepL không gọi được từ trình duyệt (CORS).</div></div><div class="card">
  <div class="row"><input id="q" placeholder="Tìm…"><select id="flt"><option value="all">Tất cả</option><option value="un">Chưa dịch</option><option value="done">Đã dịch</option><option value="warn">Có cảnh báo</option></select>
- <select id="sort"><option value="ord">Thứ tự file</option><option value="az">A–Z</option><option value="len">Dài nhất</option></select>
+ <select id="src" title="Nguồn"></select><select id="sort"><option value="ord">Thứ tự file</option><option value="az">A–Z</option><option value="len">Dài nhất</option></select>
  <button id="undo">↶ Hoàn tác</button><button id="redo">↷ Làm lại</button></div>
  <div class="row"><button id="cp">Chép gốc → dịch (dòng chọn)</button><button id="clr">Xóa dịch (dòng chọn)</button><button id="selall">Chọn/bỏ chọn trang</button>
  <button id="pv">‹</button><span id="pg" class="mu"></span><button id="nx">›</button></div>
@@ -116,7 +116,7 @@ function splitSizes(v,total){const o=v.group.map(e=>e.us),n=o.length,cp=n>1?Math
  for(let i=0;i<n-1;i++){const t=Math.min(o[i],rem);s.push(t);rem-=t}
  do{const t=Math.min(rem,cp);s.push(t);rem-=t}while(rem>0);while(s.length>1&&s[s.length-1]==0)s.pop();return s}
 function patchDirect(d,en,list){const out=d.slice(),T=S.tr,dv=new DataView(out.buffer);let ok=0,sk=0,bad=0;
- for(const{r,o}of list){const nb=te.encode(T[r.orig]),L=r.orig.length;let q=o.off;
+ for(const{r,o}of list){const nb=te.encode(T[r.orig]),L=te.encode(r.orig).length;let q=o.off;
   if(o.pf){if(q+4+L>out.length||dv.getUint32(q,true)!==L){bad++;S.skip.push([en.name,r.orig,"prefix độ dài không khớp"]);continue}q+=4}
   else if(q+L>out.length){bad++;continue}
   if(nb.length>L){sk++;S.skip.push([en.name,r.orig,"dài "+nb.length+" byte, chỉ có "+L]);continue}
@@ -209,12 +209,12 @@ async function scanAll(){const st={u:0,t:0,skipExt:0,big:0,err:0,unk:[]},map=new
  for(let i=0;i<S.ents.length;i++){const en=S.ents[i];prog(10+85*i/S.ents.length,en.name);if(i%10==0)await tick();
   if(en.name.endsWith("/")||(S.kind=="APK"&&/^(META-INF\/|AndroidManifest\.xml$|res\/(?!raw\/))/.test(en.name)))continue;const bn=en.name.split("/").pop(),dot=bn.includes("."),ext=dot?bn.split(".").pop():"";if(dot&&SKIP.test(ext)){st.skipExt++;continue}if(en.us>8e8){st.big++;log("Bỏ qua (quá lớn): "+en.name+" "+en.us);continue}
   let d;try{d=await getData(en)}catch(e){st.err++;log("Bỏ qua "+en.name+": "+e.message);continue}
-  if(ext.toLowerCase()=="arsc"){try{const f=scanA(d);en.k="a";en.w=1;en.n=f.length;st.u++;for(const x of f)add(x.s,{f:en.name,off:x.off,k:"a"})}catch(e){st.err++;log("Bỏ qua "+en.name+": "+e.message)}continue}if(!TXT.test(ext)){const sf=isSF(d);en.k="u";en.w=sf&&canWrite(d);st.u++;let f=scanU(d,$("#allstr").checked).map(x=>({...x,pf:1,k:en.w?"u":"r"}));if(!f.length&&!sf)f=scanRaw(d).map(x=>({...x,k:"r"}));en.n=f.length;for(const x of f)add(x.s,{f:en.name,off:x.off,k:x.k,pf:x.pf})}
+  if(isUFS(d)){log("⚠ "+en.name+": UnityFS/AssetBundle nén, chưa quét được");continue}if(ext.toLowerCase()=="arsc"){try{const f=scanA(d,$("#allstr").checked);en.k="a";en.w=1;en.n=f.length;st.u++;for(const x of f)add(x.s,{f:en.name,off:x.off,k:"a"})}catch(e){st.err++;log("Bỏ qua "+en.name+": "+e.message)}continue}if(!TXT.test(ext)){const sf=isSF(d);en.k="u";en.w=sf&&canWrite(d);st.u++;let f=scanU2(d,$("#allstr").checked).map(x=>({...x,pf:1,k:en.w?"u":"r"}));if(!f.length&&!sf)f=scanRaw(d).map(x=>({...x,k:"r"}));en.n=f.length;for(const x of f)add(x.s,{f:en.name,off:x.off,k:x.k,pf:x.pf})}
   else if(TXT.test(ext)){const s=td.decode(d);if(s.includes("\uFFFD")){log("Bỏ qua (không phải UTF-8): "+en.name);continue}en.k="t";st.t++;let c=0;for(const x of textItems(s,ext)){add(x.s,{f:en.name,off:x.off,k:"t"});c++}en.n=c}
   else if(st.unk.length<25)st.unk.push(en.name+" ("+d.length+" B) "+[...d.subarray(0,8)].map(b=>b.toString(16).padStart(2,"0")).join(" "))}
  log("CHẨN ĐOÁN: "+S.ents.length+" mục | Unity quét: "+st.u+" | Text quét: "+st.t+" | bỏ qua theo đuôi: "+st.skipExt+" | quá lớn: "+st.big+" | lỗi đọc: "+st.err);
  if(st.unk.length)log("File không nhận diện (25 đầu, kèm 8 byte đầu):\n  "+st.unk.join("\n  "));
- S.rows=[...map.values()];const top=S.ents.filter(e=>e.n).sort((a,b)=>b.n-a.n).slice(0,12).map(e=>e.name+": "+e.n).join("\n  ");log("Tìm thấy "+S.rows.length+" câu duy nhất, "+S.ents.filter(e=>e.n).length+" file có chữ.\nNhiều chữ nhất:\n  "+top);const ro=S.ents.filter(e=>e.k=="u"&&!e.w&&e.n).length;if(ro)log("ℹ "+ro+" file có chữ không dựng lại được offset (không phải Unity v17 không TypeTree): sẽ ghi TRỰC TIẾP, giữ nguyên kích thước. Câu dịch dài hơn bản gốc (tính theo byte UTF-8) sẽ bị bỏ qua và liệt kê khi xuất.")}
+ S.rows=[...map.values()];logData();const top=S.ents.filter(e=>e.n).sort((a,b)=>b.n-a.n).slice(0,12).map(e=>e.name+": "+e.n).join("\n  ");log("Tìm thấy "+S.rows.length+" câu duy nhất, "+S.ents.filter(e=>e.n).length+" file có chữ.\nNhiều chữ nhất:\n  "+top);const ro=S.ents.filter(e=>e.k=="u"&&!e.w&&e.n).length;if(ro)log("ℹ "+ro+" file có chữ không dựng lại được offset (không phải Unity v17 không TypeTree): sẽ ghi TRỰC TIẾP, giữ nguyên kích thước. Câu dịch dài hơn bản gốc (tính theo byte UTF-8) sẽ bị bỏ qua và liệt kê khi xuất.")}
 const key=()=>"obbt:"+S.name+":"+(S.data?S.data.length:0);
 const save=()=>{try{localStorage.setItem(key(),JSON.stringify(S.tr))}catch(e){}};
 const loadSaved=()=>{try{const s=localStorage.getItem(key());if(s){S.tr=JSON.parse(s);log("Đã khôi phục bản dịch đang làm dở")}}catch(e){}};
@@ -231,12 +231,12 @@ function check(r){const t=S.tr[r.orig];if(!t)return[];const o=r.orig,I=[],add=(a
  if(o.split("\n").length!=t.split("\n").length)add("Số dòng khác bản gốc","Trung bình","Giữ đúng số lần xuống dòng");
  if(/ {2,}\S/.test(t)&&!/ {2,}\S/.test(o))add("Nhiều dấu cách liên tiếp (dễ dính/lệch chữ)","Thấp","Bỏ dấu cách thừa");
  if(t.length>o.length)add("Dài hơn bản gốc ("+t.length+"/"+o.length+")","Trung bình","Rút gọn để không tràn khung");
- const bt=te.encode(t).length;if(bt>o.length&&r.occ.some(x=>x.k=="r"))add("Vượt ô byte gốc ("+bt+"/"+o.length+" byte): chế độ trực tiếp sẽ bỏ qua","Thấp","Rút gọn, hoặc dùng chế độ Tự động nếu file dựng lại được");
+ const bt=te.encode(t).length;if(bt>te.encode(o).length&&r.occ.some(x=>x.k=="r"))add("Vượt ô byte gốc ("+bt+"/"+o.length+" byte): chế độ trực tiếp sẽ bỏ qua","Thấp","Rút gọn, hoặc dùng chế độ Tự động nếu file dựng lại được");
  if(r.occ.some(x=>x.k=="t"&&/\.json$/i.test(x.f))&&/(^|[^\\])"/.test(t))add('Dấu " chưa escape trong JSON',"Cao",'Dùng \\"');
  if(!$("#fontok").checked&&/[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(t))add("Có thể thiếu glyph tiếng Việt trong font game","Thấp","Thay/nhúng font Unicode hỗ trợ tiếng Việt");
  return I}
 const warns=r=>check(r).filter(i=>i.sev!="Thấp");
-function view(){const q=$("#q").value.toLowerCase(),f=$("#flt").value;let a=S.rows.filter(r=>{const t=S.tr[r.orig]||"";if(f=="un"&&t)return false;if(f=="done"&&!t)return false;if(f=="warn"&&!warns(r).length)return false;return!q||r.orig.toLowerCase().includes(q)||t.toLowerCase().includes(q)});
+function view(){const q=$("#q").value.toLowerCase(),f=$("#flt").value;let a=S.rows.filter(r=>{const t=S.tr[r.orig]||"";if(!srcOK(r))return false;if(f=="un"&&t)return false;if(f=="done"&&!t)return false;if(f=="warn"&&!warns(r).length)return false;return!q||r.orig.toLowerCase().includes(q)||t.toLowerCase().includes(q)});
  const so=$("#sort").value;if(so=="len")a=[...a].sort((x,y)=>y.orig.length-x.orig.length);if(so=="az")a=[...a].sort((x,y)=>x.orig.localeCompare(y.orig));return a}
 const PS=100;
 function renderTr(){S.V=view();const pages=Math.max(1,Math.ceil(S.V.length/PS));S.page=Math.min(S.page,pages-1);$("#pg").textContent=(S.page+1)+"/"+pages+" · "+S.V.length+" dòng";
@@ -248,7 +248,7 @@ $("#rows").addEventListener("input",e=>{const i=e.target.dataset.i;if(i===undefi
 $("#rows").addEventListener("change",e=>{if(e.target.dataset.i!==undefined){if(S.pre!=JSON.stringify(S.tr))snapPush();renderAll()}});
 $("#rows").onclick=e=>{const o=e.target.dataset.o;if(o!==undefined){const r=S.V[o].occ[0];hexAt(r.f,r.off)}};
 $("#fl").onclick=e=>{if(e.target.dataset.h!==undefined)hexAt(S.ents[e.target.dataset.h].name,0)};
-["q","flt","sort"].forEach(id=>$("#"+id).oninput=()=>{S.page=0;renderTr()});
+["q","flt","sort","src"].forEach(id=>$("#"+id).oninput=()=>{S.page=0;renderTr()});
 $("#pv").onclick=()=>{S.page=Math.max(0,S.page-1);renderTr()};$("#nx").onclick=()=>{S.page++;renderTr()};
 const sel=()=>[...document.querySelectorAll("[data-c]:checked")].map(c=>S.V[c.dataset.c]);
 const mut=fn=>{S.pre=JSON.stringify(S.tr);fn();snapPush();save();renderAll()};
@@ -307,7 +307,7 @@ const mkLH=(en,nb,method,c,cs,us)=>{const b=new Uint8Array(30+nb.length),v=new D
 const mkCD=(en,nb,method,c,cs,us,lo)=>{const b=new Uint8Array(46+nb.length),v=new DataView(b.buffer);v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);v.setUint16(6,20,true);v.setUint16(8,(en.flag&~8)|(/[^\x00-\x7f]/.test(en.name)?0x800:0),true);v.setUint16(10,method,true);v.setUint16(12,en.time||0,true);v.setUint16(14,en.date||0x21,true);v.setUint32(16,c,true);v.setUint32(20,cs,true);v.setUint32(24,us,true);v.setUint16(28,nb.length,true);v.setUint32(42,lo,true);b.set(nb,46);return b};
 async function modify(en,list){const d=await getData(en),T=S.tr;
  if(en.k=="a")return rebuildA(d,list);
- if(en.k=="u"){if(!en.w||$("#mode").value=="direct")return patchDirect(d,en,list);const res=rebuildU(d,list.map(({r,o})=>({off:o.off,len:r.orig.length,nb:te.encode(T[r.orig])})));const same=verifyU(d,res);return{out:res.out,note:"Unity: "+list.length+" chuỗi, "+same+" object khác giữ nguyên byte"}}
+ if(en.k=="u"){if(!en.w||$("#mode").value=="direct")return patchDirect(d,en,list);const res=rebuildU(d,list.map(({r,o})=>({off:o.off,len:te.encode(r.orig).length,nb:te.encode(T[r.orig])})));const same=verifyU(d,res);return{out:res.out,note:"Unity: "+list.length+" chuỗi, "+same+" object khác giữ nguyên byte"}}
  const ext=en.name.split("/").pop().split(".").pop(),out=te.encode(applyText(td.decode(d),ext,T));return{out,note:"Text: "+list.length+" chuỗi"}}
 const outName=()=>/\.apk$/i.test(S.name)?S.name.replace(/\.apk$/i,".vi.apk"):S.name;
 const defPath=()=>{const o=$("#opath");if(o.dataset.u||!S.name)return;o.value=$("#obase").value=="abs"?"/storage/emulated/0/Download/APKTranslator/"+outName():"APKTranslator/"+outName()};
@@ -356,7 +356,12 @@ function poolA(d){const v=new DataView(d.buffer,d.byteOffset,d.byteLength);if(v.
   if(P.u8){const[,a]=rl(st,1),[bl,b]=rl(st+a,1);s=td.decode(d.subarray(st+a+b,st+a+b+bl));e=st+a+b+bl+1}
   else{const[l,a]=rl(st,2);s=new TextDecoder("utf-16le").decode(d.subarray(st+a,st+a+2*l));e=st+a+2*l+2}
   P.str.push({s,st,e})}return P}
-const scanA=d=>{const P=poolA(d);return P.str.map((x,i)=>({off:i,s:x.s})).filter(x=>x.off>=P.sc&&okA(x.s))};
+function defIdx(d){const v=new DataView(d.buffer,d.byteOffset,d.byteLength),R=new Set();
+ const walk=(a,b)=>{for(let p=a;p+8<=b;){const t=v.getUint16(p,true),h=v.getUint16(p+2,true),z=v.getUint32(p+4,true);if(z<8)break;
+  if(t==0x200)walk(p+h,p+z);else if(t==0x201){const n=v.getUint32(p+12,true),es=v.getUint32(p+16,true),cs=v.getUint32(p+20,true);let loc=0;for(let k=8;k<12&&k<cs;k++)loc|=d[p+20+k];
+   if(!loc)for(let i=0;i<n;i++){const o=v.getUint32(p+h+4*i,true);if(o==0xFFFFFFFF)continue;const e=p+es+o;if(!(v.getUint16(e+2,true)&1)&&d[e+11]==3)R.add(v.getUint32(e+12,true))}}
+  p+=z}};walk(v.getUint16(2,true),d.length);return R}
+const scanA=(d,all)=>{const P=poolA(d),D=all?null:defIdx(d);return P.str.map((x,i)=>({off:i,s:x.s})).filter(x=>x.off>=P.sc&&okA(x.s)&&(all||D.has(x.off)))};
 function rebuildA(d,list){const P=poolA(d),v=new DataView(d.buffer,d.byteOffset,d.byteLength),T=new Map();
  for(const{r,o}of list)if(o.off>=P.sc&&P.str[o.off]&&P.str[o.off].s===r.orig)T.set(o.off,S.tr[r.orig]);
  const enc=s=>{if(s.length>32767)throw Error("Chuỗi quá dài");if(P.u8){const b=te.encode(s),h=n=>n>127?[(n>>8)|128,n&255]:[n];return cat([Uint8Array.from([...h(s.length),...h(b.length)]),b,Uint8Array.of(0)])}
@@ -388,7 +393,7 @@ $("#kgen").onclick=async()=>{try{await newKey();$("#kmsg").textContent="Đã t�
 $("#kexp").onclick=async()=>dl(new Blob([JSON.stringify(await getKey())],{type:"application/json"}),"apk-viethoa-key.json");
 $("#kimp").onchange=async e=>{try{const k=JSON.parse(await e.target.files[0].text());if(!k.pk||!k.spki||!k.cert)throw Error("File khóa sai");localStorage.setItem("apkt:key",JSON.stringify(k));$("#kmsg").textContent="Đã nhập khóa."}catch(x){$("#kmsg").textContent="Lỗi: "+x.message}};
 /* ===== Font ===== */
-window.fontList=()=>{$("#ftarget").innerHTML=S.ents.filter(e=>/\.(ttf|otf|ttc)$/i.test(e.name)).map(e=>`<option>${esc(e.name)}</option>`).join("")||"<option value=''>(APK không có font .ttf/.otf rời)</option>"};
+window.fontList=()=>{srcList();$("#ftarget").innerHTML=S.ents.filter(e=>/\.(ttf|otf|ttc)$/i.test(e.name)).map(e=>`<option>${esc(e.name)}</option>`).join("")||"<option value=''>(APK không có font .ttf/.otf rời)</option>"};
 $("#fadd").onclick=async()=>{const f=$("#ffile").files[0],t=$("#ftarget").value;if(!f||!t){$("#flist").textContent="Chọn font và font đích.";return}S.fonts=S.fonts||{};const b=new Uint8Array(await f.arrayBuffer());S.fonts[t]=b;
  try{const ff=new FontFace("vf",b.slice().buffer);await ff.load();document.fonts.add(ff);$("#fprev").style.fontFamily="vf"}catch(e){$("#flist").textContent="Cảnh báo: trình duyệt không đọc được font này. "}
  $("#flist").textContent+=Object.keys(S.fonts).map(k=>k+" ← font mới ("+S.fonts[k].length+" B)").join("; ")};
@@ -405,4 +410,19 @@ $("#atgo").onclick=async()=>{atStop=false;const key=$("#atk").value.trim(),M=$("
  try{for(let i=0;i<rows.length&&!atStop;i+=20){const b=rows.slice(i,i+20),res=$("#atp").value=="g"?await gtr(b.map(r=>r.orig),key):await ctr(b.map(r=>r.orig),key,$("#atm").value);
   b.forEach((r,j)=>{const t=res[j];if(typeof t!="string"||!t.trim())return;S.tr[r.orig]=t;if(check(r).some(x=>x.sev=="Cao")){delete S.tr[r.orig];bad++}else done++});save();M.textContent="Đã dịch "+done+"/"+rows.length+(bad?" (bỏ "+bad+" câu mất placeholder)":"");prog(100*(i+b.length)/rows.length,"Dịch tự động")}
   M.textContent+=atStop?" — đã tạm dừng, bấm Dịch để tiếp tục.":" — xong."}catch(e){M.textContent="Lỗi: "+e.message+" (đã lưu phần đã dịch)"}renderAll()};
+const dec8=new TextDecoder("utf-8",{fatal:true});
+const okU=(s,u,all)=>{const L=s.length;if(u)return/\p{L}{2}/u.test(s)&&(s.match(/[\p{L}\p{N}\s.,!?'"“”‘’:;…\-()%]/gu)||[]).length>=L*0.7;
+ return/[A-Za-z]{3}/.test(s)&&(s.match(/[A-Za-z ]/g)||[]).length>=L*0.6&&(all||okStr(s))};
+function scanU2(d,all){const v=new DataView(d.buffer,d.byteOffset,d.byteLength),out=[],n=d.length;
+ for(let i=0;i<n-8;){const L=v.getUint32(i,true);let hit=false;
+  if(L>=2&&L<=20000&&i+4+L<=n){let ok=true,hi=0;for(let j=0;j<L;j++){const c=d[i+4+j];if(c>=128)hi++;else if(!((c>=32&&c<127)||c==10||c==13||c==9)){ok=false;break}}
+   if(ok){const pad=(4-L%4)%4;for(let j=0;j<pad;j++)if(d[i+4+L+j]){ok=false;break}
+    if(ok){let s=null;try{s=(hi?dec8:td).decode(d.subarray(i+4,i+4+L))}catch(e){}
+     if(s!==null&&okU(s,hi>0,all)){out.push({off:i,s});i+=4+L+pad;hit=true}}}}
+  if(!hit)i++}return out}
+const srcOK=r=>{const v=$("#src").value;if(!v||v=="all")return true;return r.occ.some(o=>v=="noarsc"?o.k!="a":v=="data"?/^assets\/bin\/Data\//i.test(o.f):o.f==v.slice(2))};
+function srcList(){const m=new Map();for(const r of S.rows)for(const o of r.occ)m.set(o.f,(m.get(o.f)||0)+1);const el=$("#src"),cur=el.value,hasNon=[...m.keys()].some(f=>!/\.arsc$/i.test(f));
+ el.innerHTML='<option value="all">Mọi nguồn</option><option value="noarsc">Ẩn resources.arsc</option><option value="data">Chỉ assets/bin/Data</option>'+[...m].sort((a,b)=>b[1]-a[1]).slice(0,80).map(([f,n])=>`<option value="f:${esc(f)}">${esc(f.split("/").pop())} (${n})</option>`).join("");
+ if(S.srcFor!==S.data){S.srcFor=S.data;el.value=hasNon?"noarsc":"all";S.page=0;renderTr()}else el.value=cur}
+window.logData=()=>{const a=S.ents.filter(e=>/^assets\/bin\/Data\//i.test(e.name));log("assets/bin/Data: "+a.length+" mục"+(a.length?"\n  "+a.slice(0,60).map(e=>e.name.slice(16)+(e.virt?" [ghép "+e.group.length+" mảnh]":"")+" ("+e.us+" B): "+(e.n||0)+" chuỗi").join("\n  "):" (không có)"))};
 </script></body></html>
